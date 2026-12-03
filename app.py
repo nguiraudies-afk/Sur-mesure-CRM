@@ -242,4 +242,279 @@ def envoyer_vers_google_agenda(entreprise: str, statut: str, date_relance: date,
     )
 
 
-def normaliser_dataframe_import(df_raw: pd.DataFrame) -> pd
+def normaliser_dataframe_import(df_raw: pd.DataFrame) -> pd.DataFrame:
+    df_clean = df_raw.copy()
+    renommage = {}
+    for col in df_clean.columns:
+        cle = str(col).strip().lower()
+        if cle in MAPPING_COLONNES:
+            cible = MAPPING_COLONNES[cle]
+            if cible not in df_clean.columns and cible not in renommage.values():
+                renommage[col] = cible
+    df_clean = df_clean.rename(columns=renommage)
+    df_clean = formater_dataframe(df_clean)
+    df_clean = df_clean[df_clean["Entreprise"] != ""]
+    return df_clean.reset_index(drop=True)
+
+
+def generer_excel_bytes(df: pd.DataFrame) -> bytes:
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False, sheet_name="CRM_Export")
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+# --- BARRE LATÉRALE ---
+with st.sidebar:
+    st.markdown(f"**Connecté :** `{st.secrets['auth']['username']}`")
+    sheet_actif, err_gs = connecter_gsheet()
+    if sheet_actif is not None:
+        st.success("🟢 Connecté à Google Sheets")
+    else:
+        st.warning("🟠 Mode hors-ligne")
+        if err_gs:
+            st.caption(err_gs)
+
+    if st.button("🔄 Actualiser depuis Google Sheets", use_container_width=True):
+        connecter_gsheet.clear()
+        st.session_state.crm_data = charger_donnees_initiales()
+        st.rerun()
+
+    if st.button("🚪 Se déconnecter", use_container_width=True):
+        st.session_state.authentifie = False
+        st.rerun()
+
+    st.divider()
+    st.header("➕ Nouveau Contact")
+    with st.form("ajout_contact", clear_on_submit=True):
+        nom_ent = st.text_input("Entreprise / Agence *")
+        nom_ctc = st.text_input("Contact / Directeur")
+        tel_ctc = st.text_input("Téléphone")
+        ville_ctc = st.text_input("Ville / CP")
+        adr_ctc = st.text_input("Adresse")
+        act_ctc = st.text_input("Activité")
+
+        statut_init = st.selectbox("Qualification", STATUTS_VALIDES)
+
+        st.markdown("**Solutions (cases à cocher) :**")
+        c1, c2 = st.columns(2)
+        sol_fibre = c1.checkbox("Fibre / Backup")
+        sol_tel = c2.checkbox("Tél Fixe/Mob")
+        sol_copieur = c1.checkbox("Copieurs A3/A4")
+        sol_alarme = c2.checkbox("Alarme / Vidéo")
+
+        if "Perdu" in statut_init:
+            delai_perdu = st.radio("Relance fin de contrat dans :", ["2 ans", "3 ans"], horizontal=True)
+            jours = 730 if delai_perdu == "2 ans" else 1095
+            date_rel = st.date_input("Date de relance", value=date.today() + timedelta(days=jours))
+        else:
+            date_rel = st.date_input("Date de relance / RDV", value=date.today() + timedelta(days=1))
+
+        comm = st.text_area("Commentaires")
+        sync_agenda = st.checkbox("Préparer relance Google Agenda", value=True)
+
+        if st.form_submit_button("Enregistrer le contact", use_container_width=True):
+            if nom_ent.strip():
+                nouvelle_ligne = pd.DataFrame(
+                    [
+                        {
+                            "Entreprise": nom_ent.strip(),
+                            "Contact": nom_ctc.strip(),
+                            "Téléphone": tel_ctc.strip(),
+                            "Ville": ville_ctc.strip(),
+                            "Adresse": adr_ctc.strip(),
+                            "Activité": act_ctc.strip(),
+                            "Statut": statut_init,
+                            "Fibre / Backup": sol_fibre,
+                            "Téléphonie Fixe/Mob": sol_tel,
+                            "Copieurs A3/A4": sol_copieur,
+                            "Alarme / Vidéo": sol_alarme,
+                            "Date Relance": date_rel,
+                            "Commentaires": comm.strip(),
+                        }
+                    ],
+                    columns=COLONNES_CRM,
+                )
+                df_maj = pd.concat([st.session_state.crm_data, nouvelle_ligne], ignore_index=True)
+                sauvegarder_donnees(df_maj)
+                if sync_agenda:
+                    envoyer_vers_google_agenda(nom_ent.strip(), statut_init, date_rel, comm.strip())
+                st.rerun()
+            else:
+                st.error("Le nom de l'entreprise est obligatoire.")
+
+    st.divider()
+    st.header("📂 Import & Sauvegarde")
+
+    fichier_import = st.file_uploader(
+        "Importer un fichier (.xlsx / .csv)",
+        type=["xlsx", "csv"],
+    )
+    mode_import = st.radio(
+        "Mode d'import :",
+        ["Ajouter aux données actuelles", "Remplacer les données actuelles"],
+    )
+
+    if fichier_import is not None:
+        if st.button("📥 Lancer l'import", use_container_width=True):
+            try:
+                if fichier_import.name.lower().endswith(".csv"):
+                    df_lu = pd.read_csv(fichier_import)
+                else:
+                    excel_file = pd.ExcelFile(fichier_import)
+                    onglet_choisi = "Nathan" if "Nathan" in excel_file.sheet_names else excel_file.sheet_names[0]
+                    df_lu = pd.read_excel(excel_file, sheet_name=onglet_choisi)
+
+                df_importe = normaliser_dataframe_import(df_lu)
+                if df_importe.empty:
+                    st.warning("Aucune ligne valide trouvée dans le fichier.")
+                else:
+                    if mode_import == "Remplacer les données actuelles":
+                        sauvegarder_donnees(df_importe)
+                    else:
+                        sauvegarder_donnees(pd.concat([st.session_state.crm_data, df_importe], ignore_index=True))
+                    st.success(f"{len(df_importe)} ligne(s) importée(s) et synchronisée(s).")
+                    st.rerun()
+            except Exception as e:
+                st.error(f"Erreur lors de l'import : {e}")
+
+    st.markdown("**Sauvegarde externe manuelle :**")
+    df_sauvegarde = st.session_state.crm_data
+    nom_base = f"crm_sauvegarde_{date.today().isoformat()}"
+
+    st.download_button(
+        label="⬇️ Télécharger Excel (.xlsx)",
+        data=generer_excel_bytes(df_sauvegarde),
+        file_name=f"{nom_base}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True,
+    )
+
+    st.download_button(
+        label="⬇️ Télécharger CSV (.csv)",
+        data=df_sauvegarde.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"{nom_base}.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+
+
+# --- EN-TÊTE & COMPTEUR CLIENTS / PROSPECTS ---
+st.title("📊 CRM Commercial & Session Phoning")
+
+df_total = st.session_state.crm_data
+nb_total = len(df_total)
+nb_rdv_fixes = int((df_total["Statut"] == "🤝 OK - RDV Fixé").sum()) if nb_total > 0 else 0
+nb_relances_tel = int((df_total["Statut"] == "📞 Relance Tél").sum()) if nb_total > 0 else 0
+nb_relances_auj = int((df_total["Date Relance"] <= date.today()).sum()) if nb_total > 0 else 0
+
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("👥 Clients / Prospects enregistrés", nb_total)
+m2.metric("🤝 RDV Fixés", nb_rdv_fixes)
+m3.metric("📞 Relances Tél", nb_relances_tel)
+m4.metric("⏰ Relances aujourd'hui / retard", nb_relances_auj)
+
+
+# --- COCKPIT SESSION PHONING ---
+with st.container(border=True):
+    st.subheader("🎧 Cockpit Session Phoning")
+    col_sess, col_prog, col_btn = st.columns([2, 3, 1.5])
+
+    with col_sess:
+        type_session = st.radio(
+            "Durée de la session :",
+            ["Demi-journée (Objectif : 50)", "Journée complète (Objectif : 100)"],
+            horizontal=True,
+        )
+        objectif = 50 if "Demi-journée" in type_session else 100
+
+    with col_prog:
+        appels = st.session_state.appels_passes
+        progression = min(appels / objectif, 1.0)
+        restants = max(objectif - appels, 0)
+        st.metric(
+            label="Appels passés / Objectif",
+            value=f"{appels} / {objectif}",
+            delta=f"{restants} restants" if appels < objectif else "Objectif atteint !",
+        )
+        st.progress(progression)
+
+    with col_btn:
+        st.write("")
+        if st.button("📞 +1 Appel passé", type="primary", use_container_width=True):
+            st.session_state.appels_passes += 1
+            st.rerun()
+        if st.button("🔄 Réinitialiser", use_container_width=True):
+            st.session_state.appels_passes = 0
+            st.rerun()
+
+st.divider()
+
+
+# --- FILTRES ---
+col_f1, col_f2 = st.columns([2.5, 1.5])
+with col_f1:
+    filtre_statut = st.multiselect(
+        "Filtrer par statut :",
+        options=STATUTS_VALIDES,
+        default=[
+            "📞 Relance Tél",
+            "📧 À mailer",
+            "📅 OK - Mail + Relance RDV",
+            "🤝 OK - RDV Fixé",
+        ],
+    )
+with col_f2:
+    filtre_auj = st.checkbox("Relances d'aujourd'hui ou en retard uniquement")
+
+df_affiche = df_total.copy()
+if filtre_statut and nb_total > 0:
+    df_affiche = df_affiche[df_affiche["Statut"].isin(filtre_statut)]
+if filtre_auj and nb_total > 0:
+    df_affiche = df_affiche[df_affiche["Date Relance"] <= date.today()]
+
+
+# --- TABLEAU INTERACTIF PRINCIPAL ---
+st.subheader(f"📋 Portefeuille ({len(df_affiche)} affiché(s) / {nb_total} enregistré(s))")
+st.caption("Modifiez directement les cases à cocher, les statuts, les dates ou les commentaires.")
+
+df_edite = st.data_editor(
+    df_affiche,
+    use_container_width=True,
+    hide_index=True,
+    num_rows="dynamic",
+    key="editeur_crm",
+    column_config={
+        "Entreprise": st.column_config.TextColumn("Entreprise", required=True),
+        "Contact": st.column_config.TextColumn("Contact"),
+        "Téléphone": st.column_config.TextColumn("Téléphone"),
+        "Ville": st.column_config.TextColumn("Ville / CP"),
+        "Adresse": st.column_config.TextColumn("Adresse"),
+        "Activité": st.column_config.TextColumn("Activité"),
+        "Statut": st.column_config.SelectboxColumn(
+            "Qualification",
+            options=STATUTS_VALIDES,
+            required=True,
+        ),
+        "Fibre / Backup": st.column_config.CheckboxColumn("🌐 Fibre/Backup", default=False),
+        "Téléphonie Fixe/Mob": st.column_config.CheckboxColumn("📱 Tél Fixe/Mob", default=False),
+        "Copieurs A3/A4": st.column_config.CheckboxColumn("🖨️ Copieurs A3/A4", default=False),
+        "Alarme / Vidéo": st.column_config.CheckboxColumn("📹 Alarme/Vidéo", default=False),
+        "Date Relance": st.column_config.DateColumn("📅 Date Relance / RDV", format="DD/MM/YYYY"),
+        "Commentaires": st.column_config.TextColumn("📝 Commentaires", width="large"),
+    },
+)
+
+if st.button("💾 Enregistrer et synchroniser avec Google Sheets", type="primary"):
+    if not filtre_statut and not filtre_auj:
+        sauvegarder_donnees(df_edite)
+    else:
+        df_mis_a_jour = st.session_state.crm_data.copy()
+        for idx, row in df_edite.iterrows():
+            if idx in df_mis_a_jour.index:
+                for col in COLONNES_CRM:
+                    df_mis_a_jour.at[idx, col] = row[col]
+        sauvegarder_donnees(df_mis_a_jour)
+    st.success(f"Sauvegarde Google Sheets réussie ({len(st.session_state.crm_data)} fiche(s) enregistrée(s)).")
+    st.rerun()
