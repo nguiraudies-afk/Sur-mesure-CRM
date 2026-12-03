@@ -6,8 +6,10 @@ import pandas as pd
 import streamlit as st
 
 from design_crm import (
+    afficher_barre_navigation_design,
+    afficher_cockpit_phoning_page,
     afficher_en_tete_design,
-    afficher_fiche_entreprise_stackee,
+    afficher_menu_fiche_entreprise,
     appliquer_theme_design,
 )
 from donnees_crm import (
@@ -63,7 +65,7 @@ def verifier_connexion() -> None:
 
 
 verifier_connexion()
-appliquer_theme_design()
+appliquer_theme_design(st.session_state.get("masquer_sidebar", False))
 
 
 # --- CONNEXION GOOGLE SHEETS ---
@@ -229,9 +231,8 @@ def charger_donnees_initiales() -> pd.DataFrame:
 
 
 def initialiser_etat() -> None:
-    if "appels_passes" not in st.session_state:
-        st.session_state.appels_passes = 0
-
+    if "page_active" not in st.session_state:
+        st.session_state.page_active = "crm"
     if "crm_data" not in st.session_state or not isinstance(st.session_state.crm_data, pd.DataFrame):
         st.session_state.crm_data = charger_donnees_initiales()
     else:
@@ -378,67 +379,30 @@ with st.sidebar:
         )
 
 
-# --- EN-TÊTE & INDICATEURS ---
-afficher_en_tete_design()
-
+# --- NAVIGATION PRINCIPALE ---
+page_active = afficher_barre_navigation_design(st.session_state.page_active)
 df_total = st.session_state.crm_data
-nb_total = len(df_total)
-nb_rdv_fixes = int((df_total["Statut"] == "🤝 OK - RDV Fixé").sum()) if nb_total > 0 else 0
-nb_relances_tel = int((df_total["Statut"] == "📞 Relance Tél").sum()) if nb_total > 0 else 0
-nb_relances_auj = int((df_total["Date Relance"] <= date.today()).sum()) if nb_total > 0 else 0
 
-m1, m2, m3, m4 = st.columns(4)
-m1.metric("👥 Clients / Prospects enregistrés", nb_total)
-m2.metric("🤝 RDV Fixés (Vert)", nb_rdv_fixes)
-m3.metric("📞 Relances Tél (Jaune)", nb_relances_tel)
-m4.metric("⏰ Relances aujourd'hui / retard", nb_relances_auj)
-
-
-# --- COCKPIT SESSION PHONING ---
-with st.container(border=True):
-    st.subheader("🎧 Cockpit Session Phoning")
-    col_sess, col_prog, col_btn = st.columns([2, 3, 1.5])
-
-    with col_sess:
-        type_session = st.radio(
-            "Durée de la session :",
-            ["Demi-journée (Objectif : 50)", "Journée complète (Objectif : 100)"],
-            horizontal=True,
-        )
-        objectif = 50 if "Demi-journée" in type_session else 100
-
-    with col_prog:
-        appels = st.session_state.appels_passes
-        restants = max(objectif - appels, 0)
-        st.metric(
-            label="Appels passés / Objectif",
-            value=f"{appels} / {objectif}",
-            delta=f"{restants} restants" if appels < objectif else "Objectif atteint !",
-        )
-        st.progress(min(appels / objectif, 1.0))
-
-    with col_btn:
-        st.write("")
-        if st.button("📞 +1 Appel passé", type="primary", use_container_width=True):
-            st.session_state.appels_passes += 1
-            st.rerun()
-        if st.button("🔄 Réinitialiser", use_container_width=True):
-            st.session_state.appels_passes = 0
-            st.rerun()
-
-st.divider()
-
-
-# --- MODE D'AFFICHAGE & FILTRES ---
-mode_vue = st.radio(
-    "Mode d'affichage :",
-    ["📋 Tableau global", "🏢 Fiche entreprise détaillée"],
-    horizontal=True,
-)
-
-if mode_vue == "🏢 Fiche entreprise détaillée":
-    afficher_fiche_entreprise_stackee(df_total, STATUTS_VALIDES, sauvegarder_donnees)
+if page_active == "cockpit":
+    afficher_cockpit_phoning_page(df_total)
 else:
+    afficher_en_tete_design()
+
+    nb_total = len(df_total)
+    nb_rdv_fixes = int((df_total["Statut"] == "🤝 OK - RDV Fixé").sum()) if nb_total > 0 else 0
+    nb_relances_tel = int((df_total["Statut"] == "📞 Relance Tél").sum()) if nb_total > 0 else 0
+    nb_relances_auj = int((df_total["Date Relance"] <= date.today()).sum()) if nb_total > 0 else 0
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("👥 Clients / Prospects enregistrés", nb_total)
+    m2.metric("🤝 RDV Fixés (Vert)", nb_rdv_fixes)
+    m3.metric("📞 Relances Tél (Jaune)", nb_relances_tel)
+    m4.metric("⏰ Relances aujourd'hui / retard", nb_relances_auj)
+
+    st.divider()
+
+    afficher_menu_fiche_entreprise(df_total, STATUTS_VALIDES, sauvegarder_donnees)
+
     col_f1, col_f2 = st.columns([2.5, 1.5])
     with col_f1:
         filtre_statut = st.multiselect(
