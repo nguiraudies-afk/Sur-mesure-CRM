@@ -1,4 +1,5 @@
 import io
+import os
 from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
@@ -9,6 +10,8 @@ st.set_page_config(
     layout="wide",
     page_icon="📞",
 )
+
+FICHIER_SAUVEGARDE = "crm_sauvegarde_auto.csv"
 
 COLONNES_CRM = [
     "Entreprise",
@@ -114,96 +117,9 @@ def verifier_connexion() -> None:
 verifier_connexion()
 
 
-# --- INITIALISATION SÉCURISÉE DU SESSION_STATE ---
-def initialiser_etat() -> None:
-    if "appels_passes" not in st.session_state:
-        st.session_state.appels_passes = 0
-
-    if "crm_data" not in st.session_state or not isinstance(st.session_state.crm_data, pd.DataFrame):
-        st.session_state.crm_data = pd.DataFrame(
-            [
-                {
-                    "Entreprise": "Garage Dupont",
-                    "Contact": "M. Dupont",
-                    "Téléphone": "06 12 34 56 78",
-                    "Ville": "Tours (37)",
-                    "Adresse": "12 avenue de la République",
-                    "Activité": "Garage automobile",
-                    "Statut": "📞 Relance Tél",
-                    "Fibre / Backup": True,
-                    "Téléphonie Fixe/Mob": True,
-                    "Copieurs A3/A4": False,
-                    "Alarme / Vidéo": False,
-                    "Date Relance": date.today(),
-                    "Commentaires": "Intéressé par fibre avec backup 4G.",
-                },
-                {
-                    "Entreprise": "Cabinet Maître Martin",
-                    "Contact": "Mme Martin",
-                    "Téléphone": "02 47 00 00 00",
-                    "Ville": "Tours (37)",
-                    "Adresse": "5 rue Nationale",
-                    "Activité": "Cabinet juridique",
-                    "Statut": "🤝 OK - RDV Fixé",
-                    "Fibre / Backup": False,
-                    "Téléphonie Fixe/Mob": False,
-                    "Copieurs A3/A4": True,
-                    "Alarme / Vidéo": True,
-                    "Date Relance": date.today() + timedelta(days=3),
-                    "Commentaires": "Audit parc copieur A3 + vidéosurveillance.",
-                },
-                {
-                    "Entreprise": "Boulangerie Le Pain Doré",
-                    "Contact": "M. Bernard",
-                    "Téléphone": "06 98 76 54 32",
-                    "Ville": "Amboise (37)",
-                    "Adresse": "8 place du Marché",
-                    "Activité": "Boulangerie",
-                    "Statut": "🔴 Perdu (Relance 2-3 ans)",
-                    "Fibre / Backup": True,
-                    "Téléphonie Fixe/Mob": False,
-                    "Copieurs A3/A4": False,
-                    "Alarme / Vidéo": True,
-                    "Date Relance": date.today() + timedelta(days=730),
-                    "Commentaires": "Engagé 24-36 mois chez un concurrent.",
-                },
-            ],
-            columns=COLONNES_CRM,
-        )
-
-    # Garantie que toutes les colonnes attendues existent toujours
-    for col in COLONNES_CRM:
-        if col not in st.session_state.crm_data.columns:
-            st.session_state.crm_data[col] = ""
-
-    st.session_state.crm_data["Date Relance"] = pd.to_datetime(
-        st.session_state.crm_data["Date Relance"], errors="coerce"
-    ).dt.date.fillna(date.today())
-
-
-initialiser_etat()
-
-
-# --- FONCTIONS UTILITAIRES ---
-def envoyer_vers_google_agenda(entreprise: str, statut: str, date_relance: date, commentaire: str) -> None:
-    """Point d'entrée prêt pour l'API Google Calendar."""
-    st.toast(
-        f"📅 Relance prête pour Google Agenda : {entreprise} ({statut}) le {date_relance.strftime('%d/%m/%Y')}",
-        icon="✅",
-    )
-
-
-def normaliser_dataframe_import(df_raw: pd.DataFrame) -> pd.DataFrame:
-    df_clean = df_raw.copy()
-    renommage = {}
-    for col in df_clean.columns:
-        cle = str(col).strip().lower()
-        if cle in MAPPING_COLONNES:
-            cible = MAPPING_COLONNES[cle]
-            if cible not in df_clean.columns and cible not in renommage.values():
-                renommage[col] = cible
-    df_clean = df_clean.rename(columns=renommage)
-
+# --- SAUVEGARDE & CHARGEMENT AUTOMATIQUES ---
+def formater_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    df_clean = df.copy()
     for col in COLONNES_CRM:
         if col not in df_clean.columns:
             if col in ["Fibre / Backup", "Téléphonie Fixe/Mob", "Copieurs A3/A4", "Alarme / Vidéo"]:
@@ -228,14 +144,101 @@ def normaliser_dataframe_import(df_raw: pd.DataFrame) -> pd.DataFrame:
         lambda s: str(s).strip() if str(s).strip() in STATUTS_VALIDES else "📞 Relance Tél"
     )
 
-    dates_conv = pd.to_datetime(df_clean["Date Relance"], errors="coerce", dayfirst=True)
-    df_clean["Date Relance"] = dates_conv.dt.date.fillna(date.today())
+    df_clean["Date Relance"] = pd.to_datetime(
+        df_clean["Date Relance"], errors="coerce", dayfirst=True
+    ).dt.date.fillna(date.today())
 
     for col_txt in ["Entreprise", "Contact", "Téléphone", "Ville", "Adresse", "Activité", "Commentaires"]:
         df_clean[col_txt] = df_clean[col_txt].fillna("").astype(str).str.strip()
 
-    df_clean = df_clean[df_clean["Entreprise"] != ""]
     return df_clean[COLONNES_CRM].reset_index(drop=True)
+
+
+def sauvegarder_auto(df: pd.DataFrame) -> None:
+    df_propre = formater_dataframe(df)
+    st.session_state.crm_data = df_propre
+    df_propre.to_csv(FICHIER_SAUVEGARDE, index=False, encoding="utf-8-sig")
+    st.session_state.derniere_sauvegarde = date.today().strftime("%d/%m/%Y")
+
+
+def initialiser_etat() -> None:
+    if "appels_passes" not in st.session_state:
+        st.session_state.appels_passes = 0
+
+    if "crm_data" not in st.session_state or not isinstance(st.session_state.crm_data, pd.DataFrame):
+        if os.path.exists(FICHIER_SAUVEGARDE):
+            try:
+                df_charge = pd.read_csv(FICHIER_SAUVEGARDE)
+                st.session_state.crm_data = formater_dataframe(df_charge)
+                return
+            except Exception:
+                pass
+
+        st.session_state.crm_data = formater_dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Entreprise": "Garage Dupont",
+                        "Contact": "M. Dupont",
+                        "Téléphone": "06 12 34 56 78",
+                        "Ville": "Tours (37)",
+                        "Adresse": "12 avenue de la République",
+                        "Activité": "Garage automobile",
+                        "Statut": "📞 Relance Tél",
+                        "Fibre / Backup": True,
+                        "Téléphonie Fixe/Mob": True,
+                        "Copieurs A3/A4": False,
+                        "Alarme / Vidéo": False,
+                        "Date Relance": date.today(),
+                        "Commentaires": "Intéressé par fibre avec backup 4G.",
+                    },
+                    {
+                        "Entreprise": "Cabinet Maître Martin",
+                        "Contact": "Mme Martin",
+                        "Téléphone": "02 47 00 00 00",
+                        "Ville": "Tours (37)",
+                        "Adresse": "5 rue Nationale",
+                        "Activité": "Cabinet juridique",
+                        "Statut": "🤝 OK - RDV Fixé",
+                        "Fibre / Backup": False,
+                        "Téléphonie Fixe/Mob": False,
+                        "Copieurs A3/A4": True,
+                        "Alarme / Vidéo": True,
+                        "Date Relance": date.today() + timedelta(days=3),
+                        "Commentaires": "Audit parc copieur A3 + vidéosurveillance.",
+                    },
+                ],
+                columns=COLONNES_CRM,
+            )
+        )
+        sauvegarder_auto(st.session_state.crm_data)
+    else:
+        st.session_state.crm_data = formater_dataframe(st.session_state.crm_data)
+
+
+initialiser_etat()
+
+
+def envoyer_vers_google_agenda(entreprise: str, statut: str, date_relance: date, commentaire: str) -> None:
+    st.toast(
+        f"📅 Relance prête pour Google Agenda : {entreprise} ({statut}) le {date_relance.strftime('%d/%m/%Y')}",
+        icon="✅",
+    )
+
+
+def normaliser_dataframe_import(df_raw: pd.DataFrame) -> pd.DataFrame:
+    df_clean = df_raw.copy()
+    renommage = {}
+    for col in df_clean.columns:
+        cle = str(col).strip().lower()
+        if cle in MAPPING_COLONNES:
+            cible = MAPPING_COLONNES[cle]
+            if cible not in df_clean.columns and cible not in renommage.values():
+                renommage[col] = cible
+    df_clean = df_clean.rename(columns=renommage)
+    df_clean = formater_dataframe(df_clean)
+    df_clean = df_clean[df_clean["Entreprise"] != ""]
+    return df_clean.reset_index(drop=True)
 
 
 def generer_excel_bytes(df: pd.DataFrame) -> bytes:
@@ -249,6 +252,7 @@ def generer_excel_bytes(df: pd.DataFrame) -> bytes:
 # --- BARRE LATÉRALE ---
 with st.sidebar:
     st.markdown(f"**Connecté :** `{st.secrets['auth']['username']}`")
+    st.caption("💾 Sauvegarde automatique active")
     if st.button("🚪 Se déconnecter", use_container_width=True):
         st.session_state.authentifie = False
         st.rerun()
@@ -304,10 +308,8 @@ with st.sidebar:
                     ],
                     columns=COLONNES_CRM,
                 )
-                st.session_state.crm_data = pd.concat(
-                    [st.session_state.crm_data, nouvelle_ligne],
-                    ignore_index=True,
-                )
+                df_maj = pd.concat([st.session_state.crm_data, nouvelle_ligne], ignore_index=True)
+                sauvegarder_auto(df_maj)
                 if sync_agenda:
                     envoyer_vers_google_agenda(nom_ent.strip(), statut_init, date_rel, comm.strip())
                 st.rerun()
@@ -333,9 +335,7 @@ with st.sidebar:
                     df_lu = pd.read_csv(fichier_import)
                 else:
                     excel_file = pd.ExcelFile(fichier_import)
-                    onglet_choisi = excel_file.sheet_names[0]
-                    if "Nathan" in excel_file.sheet_names:
-                        onglet_choisi = "Nathan"
+                    onglet_choisi = "Nathan" if "Nathan" in excel_file.sheet_names else excel_file.sheet_names[0]
                     df_lu = pd.read_excel(excel_file, sheet_name=onglet_choisi)
 
                 df_importe = normaliser_dataframe_import(df_lu)
@@ -343,19 +343,16 @@ with st.sidebar:
                     st.warning("Aucune ligne valide trouvée dans le fichier.")
                 else:
                     if mode_import == "Remplacer les données actuelles":
-                        st.session_state.crm_data = df_importe
+                        sauvegarder_auto(df_importe)
                     else:
-                        st.session_state.crm_data = pd.concat(
-                            [st.session_state.crm_data, df_importe],
-                            ignore_index=True,
-                        )
-                    st.success(f"{len(df_importe)} ligne(s) importée(s).")
+                        sauvegarder_auto(pd.concat([st.session_state.crm_data, df_importe], ignore_index=True))
+                    st.success(f"{len(df_importe)} ligne(s) importée(s) et sauvegardée(s).")
                     st.rerun()
             except Exception as e:
                 st.error(f"Erreur lors de l'import : {e}")
 
-    st.markdown("**Sauvegarde de sécurité :**")
-    df_sauvegarde = st.session_state["crm_data"]
+    st.markdown("**Sauvegarde externe manuelle :**")
+    df_sauvegarde = st.session_state.crm_data
     nom_base = f"crm_sauvegarde_{date.today().isoformat()}"
 
     st.download_button(
@@ -375,9 +372,23 @@ with st.sidebar:
     )
 
 
-# --- EN-TÊTE & COCKPIT SESSION PHONING ---
+# --- EN-TÊTE & COMPTEUR CLIENTS / PROSPECTS ---
 st.title("📊 CRM Commercial & Session Phoning")
 
+df_total = st.session_state.crm_data
+nb_total = len(df_total)
+nb_rdv_fixes = int((df_total["Statut"] == "🤝 OK - RDV Fixé").sum())
+nb_relances_tel = int((df_total["Statut"] == "📞 Relance Tél").sum())
+nb_relances_auj = int((df_total["Date Relance"] <= date.today()).sum())
+
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("👥 Clients / Prospects enregistrés", nb_total)
+m2.metric("🤝 RDV Fixés", nb_rdv_fixes)
+m3.metric("📞 Relances Tél", nb_relances_tel)
+m4.metric("⏰ Relances aujourd'hui / retard", nb_relances_auj)
+
+
+# --- COCKPIT SESSION PHONING ---
 with st.container(border=True):
     st.subheader("🎧 Cockpit Session Phoning")
     col_sess, col_prog, col_btn = st.columns([2, 3, 1.5])
@@ -429,7 +440,7 @@ with col_f1:
 with col_f2:
     filtre_auj = st.checkbox("Relances d'aujourd'hui ou en retard uniquement")
 
-df_affiche = st.session_state["crm_data"].copy()
+df_affiche = df_total.copy()
 if filtre_statut:
     df_affiche = df_affiche[df_affiche["Statut"].isin(filtre_statut)]
 if filtre_auj:
@@ -437,7 +448,7 @@ if filtre_auj:
 
 
 # --- TABLEAU INTERACTIF PRINCIPAL ---
-st.subheader("📋 Portefeuille Clients & Prospects")
+st.subheader(f"📋 Portefeuille ({len(df_affiche)} affiché(s) / {nb_total} enregistré(s))")
 st.caption("Modifiez directement les cases à cocher, les statuts, les dates ou les commentaires.")
 
 df_edite = st.data_editor(
@@ -445,6 +456,7 @@ df_edite = st.data_editor(
     use_container_width=True,
     hide_index=True,
     num_rows="dynamic",
+    key="editeur_crm",
     column_config={
         "Entreprise": st.column_config.TextColumn("Entreprise", required=True),
         "Contact": st.column_config.TextColumn("Contact"),
@@ -466,13 +478,15 @@ df_edite = st.data_editor(
     },
 )
 
-if st.button("💾 Enregistrer les modifications du tableau", type="primary"):
+if st.button("💾 Enregistrer et sauvegarder automatiquement", type="primary"):
     if not filtre_statut and not filtre_auj:
-        st.session_state.crm_data = df_edite[COLONNES_CRM].reset_index(drop=True)
+        sauvegarder_auto(df_edite)
     else:
+        df_mis_a_jour = st.session_state.crm_data.copy()
         for idx, row in df_edite.iterrows():
-            if idx in st.session_state.crm_data.index:
+            if idx in df_mis_a_jour.index:
                 for col in COLONNES_CRM:
-                    st.session_state.crm_data.at[idx, col] = row[col]
-    st.success("Modifications enregistrées dans la session.")
-    st.toast("Pensez à télécharger une sauvegarde Excel ou à connecter Google Sheets/Agenda.", icon="💾")
+                    df_mis_a_jour.at[idx, col] = row[col]
+        sauvegarder_auto(df_mis_a_jour)
+    st.success(f"Sauvegarde effectuée ({len(st.session_state.crm_data)} fiche(s) enregistrée(s)).")
+    st.rerun()
