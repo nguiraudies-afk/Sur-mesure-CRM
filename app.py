@@ -98,7 +98,7 @@ def connecter_gsheet():
 def detecter_statut_par_couleur(color_dict: dict | None, texte_statut: str = "") -> str:
     txt = str(texte_statut or "").strip().lower()
     if any(k in txt for k in ["rdv", "chaud", "vert"]):
-        return "🤝 OK - RDV Fixé"
+        return "🤝 OK - RDV Fixé ou à Fixer"
     if any(k in txt for k in ["mail", "bleu"]):
         return "📧 À mailer"
     if any(k in txt for k in ["perdu", "froid", "2 ans", "2ans", "rouge"]):
@@ -395,7 +395,7 @@ else:
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("👥 Clients / Prospects enregistrés", nb_total)
-    m2.metric("🤝 RDV Fixés (Vert)", nb_rdv_fixes)
+    m2.metric("🤝 RDV Fixés ou à Fixer (Vert)", nb_rdv_fixes)
     m3.metric("📞 Relances Tél (Jaune)", nb_relances_tel)
     m4.metric("⏰ Relances aujourd'hui / retard", nb_relances_auj)
 
