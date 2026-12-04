@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 COULEURS_STATUT = {
-    "🤝 OK - RDV Fixé": {"bg": "#16a34a", "border": "#22c55e"},
+    "🤝 OK - RDV Fixé ou à Fixer": {"bg": "#16a34a", "border": "#22c55e"},
     "📞 Relance Tél": {"bg": "#ca8a04", "border": "#eab308"},
     "📧 À mailer": {"bg": "#2563eb", "border": "#3b82f6"},
     "🔴 Perdu (Relance 2-3 ans)": {"bg": "#dc2626", "border": "#ef4444"},
