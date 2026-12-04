@@ -401,8 +401,6 @@ else:
 
     st.divider()
 
-    afficher_menu_fiche_entreprise(df_total, STATUTS_VALIDES, sauvegarder_donnees)
-
     col_f1, col_f2 = st.columns([2.5, 1.5])
     with col_f1:
         filtre_statut = st.multiselect(
@@ -419,47 +417,56 @@ else:
     if filtre_auj and nb_total > 0:
         df_affiche = df_affiche[df_affiche["Date Relance"] <= date.today()]
 
-    st.subheader(f"📋 Portefeuille ({len(df_affiche)} affiché(s) / {nb_total} enregistré(s))")
-    st.caption("Modifiez directement les cases à cocher, les statuts, les dates ou les commentaires.")
-
-    df_edite = st.data_editor(
-        df_affiche,
-        use_container_width=True,
-        hide_index=True,
-        num_rows="dynamic",
-        key="editeur_crm",
-        column_config={
-            "Entreprise": st.column_config.TextColumn("Entreprise", required=True),
-            "Contact": st.column_config.TextColumn("Contact"),
-            "Téléphone": st.column_config.TextColumn("Téléphone"),
-            "Ville": st.column_config.TextColumn("Ville / CP"),
-            "Adresse": st.column_config.TextColumn("Adresse"),
-            "Activité": st.column_config.TextColumn("Activité"),
-            "Statut": st.column_config.SelectboxColumn(
-                "Qualification",
-                options=STATUTS_VALIDES,
-                required=True,
-            ),
-            "Fibre / Backup": st.column_config.CheckboxColumn("🌐 Fibre/Backup", default=False),
-            "Téléphonie Fixe/Mob": st.column_config.CheckboxColumn("📱 Tél Fixe/Mob", default=False),
-            "Copieurs A3/A4": st.column_config.CheckboxColumn("🖨️ Copieurs A3/A4", default=False),
-            "Alarme / Vidéo": st.column_config.CheckboxColumn("📹 Alarme/Vidéo", default=False),
-            "Date Relance": st.column_config.DateColumn("📅 Date Relance / RDV", format="DD/MM/YYYY"),
-            "Commentaires": st.column_config.TextColumn("📝 Commentaires", width="large"),
-            "Résultat net": st.column_config.TextColumn("Résultat net"),
-            "Effectif": st.column_config.TextColumn("Effectif"),
-        },
+    type_affichage = st.radio(
+        "Mode d'affichage :",
+        ["🃏 Cartes ClientLink", "📋 Tableau"],
+        horizontal=True,
     )
 
-    if st.button("💾 Enregistrer et synchroniser avec Google Sheets", type="primary"):
-        if not filtre_statut and not filtre_auj:
-            sauvegarder_donnees(df_edite)
-        else:
-            df_mis_a_jour = st.session_state.crm_data.copy()
-            for idx, row in df_edite.iterrows():
-                if idx in df_mis_a_jour.index:
-                    for col in COLONNES_CRM:
-                        df_mis_a_jour.at[idx, col] = row[col]
-            sauvegarder_donnees(df_mis_a_jour)
-        st.success(f"Sauvegarde Google Sheets réussie ({len(st.session_state.crm_data)} fiche(s) enregistrée(s)).")
-        st.rerun()
+    if type_affichage == "🃏 Cartes ClientLink":
+        afficher_cartes_clientlink(df_affiche, df_total, STATUTS_VALIDES, sauvegarder_donnees)
+    else:
+        st.subheader(f"📋 Portefeuille ({len(df_affiche)} affiché(s) / {nb_total} enregistré(s))")
+        st.caption("Modifiez directement les cases à cocher, les statuts, les dates ou les commentaires.")
+
+        df_edite = st.data_editor(
+            df_affiche,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="dynamic",
+            key="editeur_crm",
+            column_config={
+                "Entreprise": st.column_config.TextColumn("Entreprise", required=True),
+                "Contact": st.column_config.TextColumn("Contact"),
+                "Téléphone": st.column_config.TextColumn("Téléphone"),
+                "Ville": st.column_config.TextColumn("Ville / CP"),
+                "Adresse": st.column_config.TextColumn("Adresse"),
+                "Activité": st.column_config.TextColumn("Activité"),
+                "Statut": st.column_config.SelectboxColumn(
+                    "Qualification",
+                    options=STATUTS_VALIDES,
+                    required=True,
+                ),
+                "Fibre / Backup": st.column_config.CheckboxColumn("🌐 Fibre/Backup", default=False),
+                "Téléphonie Fixe/Mob": st.column_config.CheckboxColumn("📱 Tél Fixe/Mob", default=False),
+                "Copieurs A3/A4": st.column_config.CheckboxColumn("🖨️ Copieurs A3/A4", default=False),
+                "Alarme / Vidéo": st.column_config.CheckboxColumn("📹 Alarme/Vidéo", default=False),
+                "Date Relance": st.column_config.DateColumn("📅 Date Relance / RDV", format="DD/MM/YYYY"),
+                "Commentaires": st.column_config.TextColumn("📝 Commentaires", width="large"),
+                "Résultat net": st.column_config.TextColumn("Résultat net"),
+                "Effectif": st.column_config.TextColumn("Effectif"),
+            },
+        )
+
+        if st.button("💾 Enregistrer et synchroniser avec Google Sheets", type="primary"):
+            if not filtre_statut and not filtre_auj:
+                sauvegarder_donnees(df_edite)
+            else:
+                df_mis_a_jour = st.session_state.crm_data.copy()
+                for idx, row in df_edite.iterrows():
+                    if idx in df_mis_a_jour.index:
+                        for col in COLONNES_CRM:
+                            df_mis_a_jour.at[idx, col] = row[col]
+                sauvegarder_donnees(df_mis_a_jour)
+            st.success(f"Sauvegarde Google Sheets réussie ({len(st.session_state.crm_data)} fiche(s) enregistrée(s)).")
+            st.rerun()
