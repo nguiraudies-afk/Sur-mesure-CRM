@@ -45,7 +45,7 @@ STATUTS_VALIDES = [
     "📞 Relance Tél",
     "📧 À mailer",
     "📅 OK - Mail + Relance RDV",
-    "🤝 OK - RDV Fixé",
+    "🤝 OK - RDV Fixé ou à Fixer",
     "🔴 Perdu (Relance 2-3 ans)",
 ]
 
