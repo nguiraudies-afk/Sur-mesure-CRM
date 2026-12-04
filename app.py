@@ -7,9 +7,9 @@ import streamlit as st
 
 from design_crm import (
     afficher_barre_navigation_design,
+    afficher_cartes_clientlink,
     afficher_cockpit_phoning_page,
     afficher_en_tete_design,
-    afficher_menu_fiche_entreprise,
     appliquer_theme_design,
 )
 from donnees_crm import (
