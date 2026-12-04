@@ -118,7 +118,7 @@ def detecter_statut_par_couleur(color_dict: dict | None, texte_statut: str = "")
     if r > 0.65 and g < 0.45 and b < 0.45:
         return "🔴 Perdu (Relance 2-3 ans)"
     if g > 0.55 and g > r * 1.15 and g > b * 1.15:
-        return "🤝 OK - RDV Fixé"
+        return "🤝 OK - RDV Fixé ou à Fixer"
     if b > 0.55 and b > r * 1.15:
         return "📧 À mailer"
     if r > 0.65 and g > 0.65 and b < 0.55:
@@ -389,7 +389,7 @@ else:
     afficher_en_tete_design()
 
     nb_total = len(df_total)
-    nb_rdv_fixes = int((df_total["Statut"] == "🤝 OK - RDV Fixé").sum()) if nb_total > 0 else 0
+    nb_rdv_fixes = int((df_total["Statut"] == "🤝 OK - RDV Fixé ou à Fixer").sum()) if nb_total > 0 else 0
     nb_relances_tel = int((df_total["Statut"] == "📞 Relance Tél").sum()) if nb_total > 0 else 0
     nb_relances_auj = int((df_total["Date Relance"] <= date.today()).sum()) if nb_total > 0 else 0
 
