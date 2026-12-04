@@ -10,14 +10,15 @@ COLONNES_CRM = [
     "Adresse",
     "Activité",
     "Statut",
+    "Commentaires",
+    "1er contact de contat",
+    "Action Réalisée",
+    "Effectif",
     "Fibre / Backup",
     "Téléphonie Fixe/Mob",
     "Copieurs A3/A4",
     "Alarme / Vidéo",
     "Date Relance",
-    "Commentaires",
-    "Résultat net",
-    "Effectif",
 ]
 
 COLONNES_SOLUTIONS = [
@@ -35,7 +36,8 @@ COLONNES_TEXTE = [
     "Adresse",
     "Activité",
     "Commentaires",
-    "Résultat net",
+    "1er contact de contat",
+    "Action Réalisée",
     "Effectif",
 ]
 
@@ -81,8 +83,11 @@ MAPPING_COLONNES = {
     "commentaire": "Commentaires",
     "commentaire ": "Commentaires",
     "notes": "Commentaires",
-    "résultat net": "Résultat net",
-    "resultat net": "Résultat net",
+   "1er contact de contat": "1er contact de contat",
+    "1er contact": "1er contact de contat",
+    "action réalisée": "Action Réalisée",
+    "action realisee": "Action Réalisée",
+    "action réalisé": "Action Réalisée",
     "effectif": "Effectif",
     "fibre / backup": "Fibre / Backup",
     "fibre": "Fibre / Backup",
