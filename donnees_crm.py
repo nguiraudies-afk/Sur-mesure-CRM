@@ -83,7 +83,7 @@ MAPPING_COLONNES = {
     "commentaire": "Commentaires",
     "commentaire ": "Commentaires",
     "notes": "Commentaires",
-   "1er contact de contat": "1er contact de contat",
+    "1er contact de contat": "1er contact de contat",
     "1er contact": "1er contact de contat",
     "action réalisée": "Action Réalisée",
     "action realisee": "Action Réalisée",
@@ -177,28 +177,32 @@ def construire_ligne_contact(
     commentaires: str,
     resultat_net: str = "",
     effectif: str = "",
+    premier_contact: str = "",
+    action_realisee: str = "",
 ) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "Entreprise": entreprise.strip(),
-                "Contact": contact.strip(),
-                "Téléphone": telephone.strip(),
-                "Ville": ville.strip(),
-                "Adresse": adresse.strip(),
-                "Activité": activite.strip(),
-                "Statut": statut,
-                "Fibre / Backup": fibre,
-                "Téléphonie Fixe/Mob": tel_fixe_mob,
-                "Copieurs A3/A4": copieurs,
-                "Alarme / Vidéo": alarme_video,
-                "Date Relance": date_relance,
-                "Commentaires": commentaires.strip(),
-                "Résultat net": resultat_net.strip(),
-                "Effectif": effectif.strip(),
-            }
-        ],
-        columns=COLONNES_CRM,
+    return formater_dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Entreprise": entreprise.strip(),
+                    "Contact": contact.strip(),
+                    "Téléphone": telephone.strip(),
+                    "Ville": ville.strip(),
+                    "Adresse": adresse.strip(),
+                    "Activité": activite.strip(),
+                    "Statut": statut,
+                    "Fibre / Backup": fibre,
+                    "Téléphonie Fixe/Mob": tel_fixe_mob,
+                    "Copieurs A3/A4": copieurs,
+                    "Alarme / Vidéo": alarme_video,
+                    "Date Relance": date_relance,
+                    "Commentaires": commentaires.strip(),
+                    "1er contact de contat": premier_contact.strip() or date.today().isoformat(),
+                    "Action Réalisée": action_realisee.strip(),
+                    "Effectif": effectif.strip(),
+                }
+            ]
+        )
     )
 
 
