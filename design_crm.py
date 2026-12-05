@@ -168,8 +168,16 @@ def afficher_cockpit_phoning_page(df_total: pd.DataFrame) -> None:
     if "appels_passes" not in st.session_state:
         st.session_state.appels_passes = 0
 
-    nb_relances_auj = int((df_total["Date Relance"] <= date.today()).sum()) if not df_total.empty else 0
-    nb_relances_tel = int((df_total["Statut"] == "📞 Relance Tél").sum()) if not df_total.empty else 0
+    nb_relances_auj = (
+        int((df_total["Date Relance"] <= date.today()).sum())
+        if not df_total.empty
+        else 0
+    )
+    nb_relances_tel = (
+        int((df_total["Statut"] == "📞 Relance Tél").sum())
+        if not df_total.empty
+        else 0
+    )
 
     k1, k2 = st.columns(2)
     k1.metric("📞 Relances Tél (Jaune)", nb_relances_tel)
@@ -297,7 +305,7 @@ def afficher_cartes_clientlink(
 
                 b_pop, b_cal = st.columns([1.3, 1.2])
                 with b_pop:
-                    with st.popover("💬 Pop-up commentaire & action", use_container_width=True):
+                    with st.popover("💬 Pop-up commentaire & action"):
                         nouvelle_action = st.text_input(
                             "Action réalisée",
                             value=action_realisee,
@@ -309,7 +317,11 @@ def afficher_cartes_clientlink(
                             height=150,
                             key=f"comm_{idx}",
                         )
-                        if st.button("Valider commentaire", key=f"save_comm_{idx}", type="primary"):
+                        if st.button(
+                            "Valider commentaire",
+                            key=f"save_comm_{idx}",
+                            type="primary",
+                        ):
                             df_maj = df_total.copy()
                             df_maj.loc[idx, "Action Réalisée"] = nouvelle_action.strip()
                             df_maj.loc[idx, "Commentaires"] = nouveau_comm.strip()
@@ -349,10 +361,26 @@ def afficher_cartes_clientlink(
 
                 st.caption("Sélection du matériel :")
                 m1, m2 = st.columns(2)
-                f_val = m1.checkbox("🌐 Fibre / Backup", value=bool(ligne.get("Fibre / Backup", False)), key=f"fib_{idx}")
-                t_val = m2.checkbox("📱 Tél Fixe/Mob", value=bool(ligne.get("Téléphonie Fixe/Mob", False)), key=f"tel_{idx}")
-                c_val = m1.checkbox("🖨️ Copieurs A3/A4", value=bool(ligne.get("Copieurs A3/A4", False)), key=f"cop_{idx}")
-                a_val = m2.checkbox("📹 Alarme / Vidéo", value=bool(ligne.get("Alarme / Vidéo", False)), key=f"ala_{idx}")
+                f_val = m1.checkbox(
+                    "🌐 Fibre / Backup",
+                    value=bool(ligne.get("Fibre / Backup", False)),
+                    key=f"fib_{idx}",
+                )
+                t_val = m2.checkbox(
+                    "📱 Tél Fixe/Mob",
+                    value=bool(ligne.get("Téléphonie Fixe/Mob", False)),
+                    key=f"tel_{idx}",
+                )
+                c_val = m1.checkbox(
+                    "🖨️ Copieurs A3/A4",
+                    value=bool(ligne.get("Copieurs A3/A4", False)),
+                    key=f"cop_{idx}",
+                )
+                a_val = m2.checkbox(
+                    "📹 Alarme / Vidéo",
+                    value=bool(ligne.get("Alarme / Vidéo", False)),
+                    key=f"ala_{idx}",
+                )
 
                 changements_mat = (
                     f_val != bool(ligne.get("Fibre / Backup", False))
