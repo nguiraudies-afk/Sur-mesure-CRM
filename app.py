@@ -58,8 +58,8 @@ def verifier_connexion() -> None:
             st.stop()
 
         if (
-            user_saisi == st.secrets["auth"]["username"]
-            and mdp_saisi == st.secrets["auth"]["password"]
+            user_saisi == st.secrets["auth"].get("username", "")
+            and mdp_saisi == st.secrets["auth"].get("password", "")
         ):
             st.session_state.authentifie = True
             st.rerun()
@@ -224,17 +224,24 @@ def _charger_gsheet_cache(spreadsheet_id: str, service_account_json: str) -> pd.
                 ).get("rgbColor")
 
         if any(str(v).strip() for v in row_dict.values()):
-            row_dict["_statut_couleur"] = detecter_statut_par_couleur(
-                couleur_situation, texte_situation
-            )
+            if texte_situation:
+                row_dict["_statut_resolve"] = detecter_statut_par_couleur(
+                    couleur_situation, texte_situation
+                )
+            elif couleur_situation:
+                row_dict["_statut_resolve"] = detecter_statut_par_couleur(
+                    couleur_situation, ""
+                )
             lignes.append(row_dict)
 
     if not lignes:
         return pd.DataFrame(columns=COLONNES_CRM)
 
     df_mapped = appliquer_mapping_colonnes(pd.DataFrame(lignes))
-    if "_statut_couleur" in df_mapped.columns:
-        df_mapped["Statut"] = df_mapped["_statut_couleur"]
+    if "_statut_resolve" in df_mapped.columns:
+        df_mapped["Statut"] = df_mapped["_statut_resolve"].fillna(
+            df_mapped.get("Statut", "📞 Relance Tél")
+        )
 
     df_clean = formater_dataframe(df_mapped)
     return df_clean[df_clean["Entreprise"] != ""].reset_index(drop=True)
@@ -323,7 +330,8 @@ def _lire_fichier_upload(fichier) -> pd.DataFrame:
 
 # --- BARRE LATÉRALE ---
 with st.sidebar:
-    st.markdown(f"**Connecté :** `{st.secrets['auth']['username']}`")
+    nom_utilisateur = st.secrets.get("auth", {}).get("username", "Utilisateur")
+    st.markdown(f"**Connecté :** `{nom_utilisateur}`")
     st.caption(f"Google Sheets : {st.session_state.gsheet_etat}")
 
     if st.button("🔄 Actualiser depuis Google Sheets", use_container_width=True):
