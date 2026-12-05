@@ -159,7 +159,21 @@ def detecter_statut_par_couleur(color_dict: dict | None, texte_statut: str = "")
     return "📞 Relance Tél"
 
 
-def lire_feuille_avec_couleurs(spreadsheet, sheet) -> pd.DataFrame:
+@st.cache_data(ttl=120, show_spinner="Chargement des données Google Sheets...")
+def _charger_gsheet_cache(spreadsheet_id: str, service_account_json: str) -> pd.DataFrame:
+    import json
+
+    scopes = [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive",
+    ]
+    creds = Credentials.from_service_account_info(
+        json.loads(service_account_json), scopes=scopes
+    )
+    client = gspread.authorize(creds)
+    spreadsheet = client.open_by_key(spreadsheet_id)
+    sheet = spreadsheet.sheet1
+
     meta = spreadsheet.fetch_sheet_metadata({"includeGridData": True})
     sheets_data = meta.get("sheets", [])
     grid_sheet = next(
@@ -232,6 +246,7 @@ def sauvegarder_donnees(df: pd.DataFrame, sync_drive: bool = False) -> None:
     df_propre = formater_dataframe(df)
     st.session_state.crm_data = df_propre
     df_propre.to_csv(FICHIER_SECOURS, index=False, encoding="utf-8-sig")
+    _charger_gsheet_cache.clear()
 
     _, sheet, err = connecter_gsheet()
     if sheet is not None:
@@ -255,14 +270,19 @@ def sauvegarder_donnees(df: pd.DataFrame, sync_drive: bool = False) -> None:
 
 
 def charger_donnees_initiales() -> pd.DataFrame:
-    spreadsheet, sheet, _ = connecter_gsheet()
-    if spreadsheet is not None and sheet is not None:
+    import json
+
+    if "gcp_service_account" in st.secrets:
         try:
-            df_gs = lire_feuille_avec_couleurs(spreadsheet, sheet)
+            sa_json = json.dumps(dict(st.secrets["gcp_service_account"]))
+            df_gs = _charger_gsheet_cache(get_spreadsheet_id(), sa_json)
             if not df_gs.empty:
+                df_gs.to_csv(FICHIER_SECOURS, index=False, encoding="utf-8-sig")
                 return df_gs
         except Exception as e:
-            st.warning(f"Lecture Google Sheets impossible ({e}), bascule sur le cache local.")
+            st.warning(
+                f"Google Sheets indisponible ou lent ({e}) — chargement depuis le cache local."
+            )
 
     if os.path.exists(FICHIER_SECOURS):
         try:
@@ -314,6 +334,7 @@ with st.sidebar:
             st.caption(err_gs)
 
     if st.button("🔄 Actualiser depuis Google Sheets", use_container_width=True):
+        _charger_gsheet_cache.clear()
         connecter_gsheet.clear()
         st.session_state.crm_data = charger_donnees_initiales()
         st.rerun()
@@ -383,12 +404,9 @@ with st.sidebar:
                     date_relance=date_rel,
                     commentaires=comm,
                     effectif=eff_ctc,
+                    premier_contact=date.today().isoformat(),
+                    action_realisee=action_init,
                 )
-                if "Action Réalisée" in nouvelle_ligne.columns:
-                    nouvelle_ligne["Action Réalisée"] = action_init.strip()
-                if "1er contact de contat" in nouvelle_ligne.columns:
-                    nouvelle_ligne["1er contact de contat"] = date.today().isoformat()
-
                 sauvegarder_donnees(
                     pd.concat([st.session_state.crm_data, nouvelle_ligne], ignore_index=True)
                 )
