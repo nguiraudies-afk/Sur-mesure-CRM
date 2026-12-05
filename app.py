@@ -1,4 +1,5 @@
 import io
+import json
 import os
 from datetime import date, timedelta
 import gspread
@@ -159,10 +160,8 @@ def detecter_statut_par_couleur(color_dict: dict | None, texte_statut: str = "")
     return "📞 Relance Tél"
 
 
-@st.cache_data(ttl=120, show_spinner="Chargement des données Google Sheets...")
+@st.cache_data(ttl=120, show_spinner="Synchronisation avec Google Sheets...")
 def _charger_gsheet_cache(spreadsheet_id: str, service_account_json: str) -> pd.DataFrame:
-    import json
-
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive",
@@ -269,37 +268,37 @@ def sauvegarder_donnees(df: pd.DataFrame, sync_drive: bool = False) -> None:
             st.toast(f"☁️ Drive : {msg_drive}", icon="⚠️")
 
 
-def charger_donnees_initiales() -> pd.DataFrame:
-    import json
+def charger_donnees_depuis_gsheet() -> tuple[pd.DataFrame, str | None]:
+    if "gcp_service_account" not in st.secrets:
+        return pd.DataFrame(columns=COLONNES_CRM), "Section [gcp_service_account] manquante."
+    try:
+        sa_json = json.dumps(dict(st.secrets["gcp_service_account"]))
+        df_gs = _charger_gsheet_cache(get_spreadsheet_id(), sa_json)
+        if not df_gs.empty:
+            df_gs.to_csv(FICHIER_SECOURS, index=False, encoding="utf-8-sig")
+        return df_gs, None
+    except Exception as e:
+        return pd.DataFrame(columns=COLONNES_CRM), str(e)
 
-    if "gcp_service_account" in st.secrets:
-        try:
-            sa_json = json.dumps(dict(st.secrets["gcp_service_account"]))
-            df_gs = _charger_gsheet_cache(get_spreadsheet_id(), sa_json)
-            if not df_gs.empty:
-                df_gs.to_csv(FICHIER_SECOURS, index=False, encoding="utf-8-sig")
-                return df_gs
-        except Exception as e:
-            st.warning(
-                f"Google Sheets indisponible ou lent ({e}) — chargement depuis le cache local."
-            )
 
+def charger_donnees_locales_rapides() -> pd.DataFrame:
     if os.path.exists(FICHIER_SECOURS):
         try:
             return formater_dataframe(pd.read_csv(FICHIER_SECOURS))
         except Exception:
             pass
-
     return formater_dataframe(pd.DataFrame(columns=COLONNES_CRM))
 
 
 def initialiser_etat() -> None:
     if "page_active" not in st.session_state:
         st.session_state.page_active = "crm"
+    if "gsheet_etat" not in st.session_state:
+        st.session_state.gsheet_etat = "Non synchronisé au démarrage (cliquez sur Actualiser)"
     if "crm_data" not in st.session_state or not isinstance(
         st.session_state.crm_data, pd.DataFrame
     ):
-        st.session_state.crm_data = charger_donnees_initiales()
+        st.session_state.crm_data = charger_donnees_locales_rapides()
     else:
         st.session_state.crm_data = formater_dataframe(st.session_state.crm_data)
 
@@ -325,19 +324,19 @@ def _lire_fichier_upload(fichier) -> pd.DataFrame:
 # --- BARRE LATÉRALE ---
 with st.sidebar:
     st.markdown(f"**Connecté :** `{st.secrets['auth']['username']}`")
-    _, sheet_actif, err_gs = connecter_gsheet()
-    if sheet_actif is not None:
-        st.success("🟢 Connecté à Google Sheets")
-    else:
-        st.warning("🟠 Mode hors-ligne")
-        if err_gs:
-            st.caption(err_gs)
+    st.caption(f"Google Sheets : {st.session_state.gsheet_etat}")
 
     if st.button("🔄 Actualiser depuis Google Sheets", use_container_width=True):
         _charger_gsheet_cache.clear()
         connecter_gsheet.clear()
-        st.session_state.crm_data = charger_donnees_initiales()
-        st.rerun()
+        df_charge, err_gs = charger_donnees_depuis_gsheet()
+        if err_gs is None:
+            st.session_state.crm_data = df_charge
+            st.session_state.gsheet_etat = f"🟢 Synchronisé ({len(df_charge)} ligne(s))"
+            st.rerun()
+        else:
+            st.session_state.gsheet_etat = f"🔴 Erreur : {err_gs}"
+            st.error(f"Échec lecture Google Sheets : {err_gs}")
 
     if st.button("☁️ Envoyer sauvegarde sur Drive", use_container_width=True):
         ok_d, msg_d = sauvegarder_excel_sur_drive(st.session_state.crm_data)
