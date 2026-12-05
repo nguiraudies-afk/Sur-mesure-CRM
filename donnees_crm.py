@@ -180,6 +180,10 @@ def construire_ligne_contact(
     premier_contact: str = "",
     action_realisee: str = "",
 ) -> pd.DataFrame:
+    notes = commentaires.strip()
+    if resultat_net.strip():
+        notes = f"{notes}\nRésultat net : {resultat_net.strip()}".strip()
+
     return formater_dataframe(
         pd.DataFrame(
             [
@@ -196,7 +200,7 @@ def construire_ligne_contact(
                     "Copieurs A3/A4": copieurs,
                     "Alarme / Vidéo": alarme_video,
                     "Date Relance": date_relance,
-                    "Commentaires": commentaires.strip(),
+                    "Commentaires": notes,
                     "1er contact de contat": premier_contact.strip() or date.today().isoformat(),
                     "Action Réalisée": action_realisee.strip(),
                     "Effectif": effectif.strip(),
